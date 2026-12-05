@@ -5,6 +5,12 @@ public class EnrollmentFacade {
     private final EnrollmentCreator enrollmentCreator;
     private final PaymentSystem paymentSystem;
 
+    public EnrollmentFacade(SeatChecker seatChecker, EnrollmentCreator enrollmentCreator, PaymentSystem paymentSystem) {
+        this.seatChecker = seatChecker;
+        this.enrollmentCreator = enrollmentCreator;
+        this.paymentSystem = paymentSystem;
+    }
+
     public EnrollmentFacade() {
         this.seatChecker = new SeatChecker();
         this.enrollmentCreator = new EnrollmentCreator();
