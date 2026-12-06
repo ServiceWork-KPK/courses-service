@@ -1,54 +1,73 @@
 package ru.kpk.courses_service.patterns.facade;
 
+import org.springframework.stereotype.Component;
+import ru.kpk.courses_service.client.AuthServiceClient;
+import ru.kpk.courses_service.model.Course;
+import ru.kpk.courses_service.model.Enrollment;
+import ru.kpk.courses_service.model.EnrollmentStatus;
+import ru.kpk.courses_service.repository.CourseRepository;
+import ru.kpk.courses_service.repository.EnrollmentRepository;
+import ru.kpk.courses_service.service.EnrollmentService;
+
+import java.math.BigDecimal;
+import java.util.UUID;
+
+@Component
 public class EnrollmentFacade {
     private final SeatChecker seatChecker;
-    private final EnrollmentCreator enrollmentCreator;
+    private final EnrollmentService enrollmentService;
     private final PaymentSystem paymentSystem;
+    private final CourseRepository courseRepository;
+    private final EnrollmentRepository enrollmentRepository;
+    private final AuthServiceClient authServiceClient;
 
-    public EnrollmentFacade(SeatChecker seatChecker, EnrollmentCreator enrollmentCreator, PaymentSystem paymentSystem) {
+    public EnrollmentFacade(SeatChecker seatChecker,
+                            EnrollmentService enrollmentService,
+                            PaymentSystem paymentSystem,
+                            CourseRepository courseRepository,
+                            EnrollmentRepository enrollmentRepository,
+                            AuthServiceClient authServiceClient) {
         this.seatChecker = seatChecker;
-        this.enrollmentCreator = enrollmentCreator;
+        this.enrollmentService = enrollmentService;
         this.paymentSystem = paymentSystem;
+        this.courseRepository = courseRepository;
+        this.enrollmentRepository = enrollmentRepository;
+        this.authServiceClient = authServiceClient;
     }
 
-    public EnrollmentFacade() {
-        this.seatChecker = new SeatChecker();
-        this.enrollmentCreator = new EnrollmentCreator();
-        this.paymentSystem = new PaymentSystem();
-    }
+    public Enrollment enroll(UUID userId, UUID courseId) {
+        Course course = courseRepository.findById(courseId)
+                .orElseThrow(() -> new RuntimeException("Курс не найден"));
+        String studentName = authServiceClient.getUserName(userId);
 
-    public void enroll(String studentName, String courseTitle, boolean isPaid, double price) {
-        System.out.println("Запись на курс '" + courseTitle + "'.");
+        System.out.println("Запись на курс '" + course.getTitle() + "'.");
 
         // Проверка свободных мест
-        if (!seatChecker.hasAvailableSeats(courseTitle)) {
-            System.out.println("Ошибка: свободных мест нет.");
-            return;
+        if (!seatChecker.hasAvailableSeats(courseId)) {
+            throw new RuntimeException("Ошибка: свободных мест нет.");
         }
 
         // Создание записи
-        try {
-            enrollmentCreator.createEnrollment(studentName, courseTitle);
-        } catch (Exception e) {
-            System.out.println("Ошибка: запись не была создана. Повторите попытку.");
-            return;
-        }
+        Enrollment enrollment = enrollmentService.enroll(userId, courseId);
 
         // Оплата, если курс платный
+        boolean isPaid = course.getPrice() != null && course.getPrice().compareTo(BigDecimal.ZERO) > 0;
+
         if (isPaid) {
             try {
-                paymentSystem.processPayment(studentName, courseTitle, price);
+                // Используем цену курса, а не переданную с клиента
+                paymentSystem.processPayment(studentName, course.getTitle(), course.getPrice().doubleValue());
+                enrollment = enrollmentService.pay(enrollment.getId());
             } catch (Exception e) {
-                System.out.println("Ошибка: оплата не прошла. Запись отменена.");
-                // TODO: удалить созданную запись или перевести
-                //  её в статус REJECTED/CANCELLED, так как оплата не прошла.
-                return;
+                enrollment.setStatus(EnrollmentStatus.REJECTED);
+                enrollmentRepository.save(enrollment);
+                throw new RuntimeException("Ошибка: оплата не прошла. Запись отменена.");
             }
         } else {
             System.out.println("Курс бесплатный. Оплата не требуется.");
         }
 
-        System.out.println("Студент " + studentName + " успешно записан на курс '"
-                + courseTitle + "'.");
+        System.out.println("Студент " + studentName + " успешно записан на курс '" + course.getTitle() + "'.");
+        return enrollment;
     }
 }

@@ -1,72 +1,60 @@
 package ru.kpk.courses_service.controller;
 
-import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RestController;
-import ru.kpk.courses_service.patterns.state.EnrollmentContext;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import ru.kpk.courses_service.model.Enrollment;
+import ru.kpk.courses_service.patterns.facade.EnrollmentFacade;
+import ru.kpk.courses_service.service.EnrollmentService;
+
+import java.util.List;
+import java.util.UUID;
 
 @RestController
+@RequestMapping("/enrollments")
 public class EnrollmentController {
-    private final ApplicationEventPublisher eventPublisher;
 
-    public EnrollmentController(ApplicationEventPublisher eventPublisher) {
-        this.eventPublisher = eventPublisher;
+    private final EnrollmentFacade enrollmentFacade;
+    private final EnrollmentService enrollmentService;
+
+    public EnrollmentController(EnrollmentFacade enrollmentFacade,
+                                EnrollmentService enrollmentService) {
+        this.enrollmentFacade = enrollmentFacade;
+        this.enrollmentService = enrollmentService;
     }
 
-    // Успешное прохождение курса
-    @GetMapping("/test_state_success")
-    public String testState1() {
-        EnrollmentContext enrollment = new EnrollmentContext(eventPublisher);
-        StringBuilder result = new StringBuilder();
 
-        result.append("1. Создана запись. Статус: ").
-                append(enrollment.getStatus()).append("<br>");
-
-        enrollment.approve(); // Попытка одобрить неоплаченную запись
-        enrollment.complete(); // Попытка завершить неоплаченный курс
-
-
-        enrollment.pay(); // Оплачиваем запись
-        result.append("2. После оплаты. Статус: ").
-                append(enrollment.getStatus()).append("<br>");
-
-        enrollment.approve(); // Одобряем запись
-        result.append("3. После одобрения. Статус: ").
-                append(enrollment.getStatus()).append("<br>");
-
-        enrollment.pay(); // Попытка оплатить оплаченный и активный курс
-
-        enrollment.reject(); // Попытка отклонить активную запись
-
-        enrollment.complete(); // Завершаем курс
-        result.append("4. После завершения. Статус: ").
-                append(enrollment.getStatus()).append("<br>");
-
-        enrollment.pay(); // Попытка оплатить завершённый курс
-        enrollment.approve(); // Попытка одобрить завершённый курс
-        enrollment.reject(); // Попытка отклонить завершённый курс
-        enrollment.complete(); // Попытка завершить завершённый курс
-
-        return result.toString();
+    // Запись на курс через Facade
+    @PostMapping
+    public ResponseEntity<Enrollment> enroll(
+            @RequestParam UUID userId,
+            @RequestParam UUID courseId
+    ) {
+        return ResponseEntity.ok(enrollmentFacade.enroll(userId, courseId));
     }
 
-    // Отклонённая заявка на курс
-    @GetMapping("/test_state_reject")
-    public String testState2() {
-        EnrollmentContext enrollment = new EnrollmentContext(eventPublisher);
-        StringBuilder result = new StringBuilder();
+    // Просмотр своих записей
+    @GetMapping("/my")
+    public ResponseEntity<List<Enrollment>> getMyEnrollments(
+            @RequestParam UUID userId
+    ) {
+        return ResponseEntity.ok(enrollmentService.getUserEnrollments(userId));
+    }
 
-        result.append("1. Создана запись. Статус: ").
-                append(enrollment.getStatus()).append("<br>");
+    // Оплата
+    @PostMapping("/{id}/pay")
+    public ResponseEntity<Enrollment> pay(@PathVariable UUID id) {
+        return ResponseEntity.ok(enrollmentService.pay(id));
+    }
 
-        enrollment.reject(); // Отклоняем запись
-        result.append("2. После отклонения. Статус: ").
-                append(enrollment.getStatus()).append("<br>");
+    // Одобрение записи (админ)
+    @PostMapping("/{id}/approve")
+    public ResponseEntity<Enrollment> approve(@PathVariable UUID id) {
+        return ResponseEntity.ok(enrollmentService.approve(id));
+    }
 
-        enrollment.pay(); // Попытка оплатить отклонённую запись
-        enrollment.approve(); // Попытка одобрить отклонённую запись
-        enrollment.complete(); // Попытка завершить  отклонённую запись
-
-        return result.toString();
+    // Завершение курса
+    @PostMapping("/{id}/complete")
+    public ResponseEntity<Enrollment> complete(@PathVariable UUID id) {
+        return ResponseEntity.ok(enrollmentService.complete(id));
     }
 }
